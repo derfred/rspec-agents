@@ -127,6 +127,37 @@ agent { super(shop: shop) }                 # global adapter, with extra build c
 agent { |context| MyAgentAdapter.build(context.merge(locale: :de)) }
 ```
 
+### Run header
+
+A run's JSON records what was under test in its `metadata`, so two runs can be told apart later. An
+adapter contributes the facts that hold for the whole run; it is asked once, before any example:
+
+```ruby
+class MyHttpAgent < RSpec::Agents::Agents::Base
+  def self.run_metadata
+    { model: ENV.fetch("AGENT_MODEL"), prompt_digest: Prompts.digest }
+  end
+end
+
+RSpec::Agents.configure do |config|
+  config.agent = MyHttpAgent
+  config.run_metadata = { dataset: "benchmark/v1" }   # or a block; what the adapter cannot know
+end
+```
+
+```json
+"metadata": {
+  "versions": { "rspec_agents": "0.1.3", "ruby": "3.3.9" },
+  "agent":    { "adapter": "MyHttpAgent", "model": "...", "prompt_digest": "..." },
+  "judge":    { "model": "..." },
+  "custom":   { "dataset": "benchmark/v1" }
+}
+```
+
+The `judge` section is the configured LLM's `model_info`. A source that raises is recorded as its
+error message instead of stopping the run. Only the globally configured adapter is asked, not one set
+with `agent { ... }` in a describe block.
+
 ## License
 
 MIT

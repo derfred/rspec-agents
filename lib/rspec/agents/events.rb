@@ -8,7 +8,12 @@ module RSpec
       # ==========================================================================
 
       # Emitted when the test suite starts, before any examples run
-      SuiteStarted = Data.define(:example_count, :load_time, :seed, :time)
+      # @!attribute metadata [Hash] The run header (RSpec::Agents.run_metadata)
+      SuiteStarted = Data.define(:example_count, :load_time, :seed, :time, :metadata) do
+        def initialize(metadata: {}, **attributes)
+          super(metadata: metadata || {}, **attributes)
+        end
+      end
 
       # Emitted when all examples have finished executing
       SuiteStopped = Data.define(:time)
