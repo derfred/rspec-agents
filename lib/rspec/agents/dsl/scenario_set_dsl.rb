@@ -1,4 +1,5 @@
 require_relative "../scenario_loader"
+require_relative "../scenario_set"
 
 module RSpec
   module Agents
@@ -24,9 +25,23 @@ module RSpec
           base.include(TestContextAccess)
         end
 
+        # RSpec metadata for a scenario's examples, from Scenario#tags:
+        # `[:gold]` becomes `{ gold: true }`, a Hash is taken as is.
+        # @return [Hash]
+        def self.scenario_metadata(scenario)
+          tags = scenario.respond_to?(:tags) ? scenario.tags : nil
+          case tags
+          when Hash then tags.transform_keys(&:to_sym)
+          when nil then {}
+          else Array(tags).to_h { |tag| [tag.to_sym, true] }
+          end
+        end
+
         module ClassMethods
-          # Define a set of scenarios loaded from an external data source or inline array
-          # Generates one RSpec example per scenario
+          # Define a set of scenarios loaded from an external data source or inline array.
+          # With a block, generates one RSpec example per scenario for
+          # every `it` in the block. Without one, returns the set to loop over:
+          # `scenario_set(...).each { |scenario| it ... }`.
           #
           # @param name [String] Name of the scenario set (for documentation)
           # @param from [String, nil] Path to scenario data file (JSON) - optional if scenarios provided
@@ -34,6 +49,7 @@ module RSpec
           # @param as [Class] Scenario class each row is built with; it validates its own rows
           # @yield [scenario] Block that defines the test for each scenario
           # @yieldparam scenario [Scenario] Scenario data
+          # @return [ScenarioSet]
           #
           # @example From JSON file
           #   scenario_set "venue_searches", from: "scenarios/venues.json" do |scenario|
@@ -44,22 +60,14 @@ module RSpec
           #     end
           #   end
           #
-          # @example From inline array
-          #   scenario_set "event_types", scenarios: [
-          #     { id: "conference", name: "Conference", goal: "Organize a conference" },
-          #     { id: "workshop", name: "Workshop", goal: "Plan a workshop" }
-          #   ] do |scenario|
-          #     it "handles #{scenario.name}" do
-          #       user.simulate do
-          #         goal scenario.goal
-          #       end
+          # @example Typed scenarios, looped over
+          #   cases = scenario_set "offers", from: "cases.json", as: ReconciliationCase
+          #   cases.each do |c|
+          #     it "reconciles #{c.name}" do
+          #       user.starts_agent(c.input)
           #     end
           #   end
           def scenario_set(name, from: nil, scenarios: nil, as: Scenario, &block)
-            # Capture the caller location so examples get the correct source location
-            # instead of pointing to this DSL file
-            scenario_set_caller = caller
-
             # Validate arguments - must provide either from: or scenarios:, but not both
             if from.nil? && scenarios.nil?
               raise RSpec::Core::ExampleGroup::WrongScopeError,
@@ -78,55 +86,62 @@ module RSpec
                                  load_from_file(name, from, as)
                                end
 
+            set = begin
+              ScenarioSet.new(name: name, scenarios: loaded_scenarios, group: self)
+            rescue ScenarioSet::DuplicateIdentifier => e
+              raise RSpec::Core::ExampleGroup::WrongScopeError, "Error loading scenarios for '#{name}': #{e.message}"
+            end
+
             # Store scenarios for potential aggregation use
             self.scenarios[name] = loaded_scenarios
+            scenario_sets[name] = set
 
-            # Generate RSpec examples for each scenario
-            loaded_scenarios.each do |scenario|
-              # Capture scenario in closure
-              captured_scenario = scenario
+            set.define_examples(caller, &block) if block
+            set
+          end
 
-              # Create a wrapper that injects the scenario via metadata
-              wrapped_block = proc do |*args|
-                # Call the original block which should create an `it` example
-                # We'll wrap it to inject scenario metadata
-                original_it = method(:it)
+          # Run a block in which every `it` defines an example of `scenario`.
+          # Used by ScenarioSet#each; not part of the spec-writing API.
+          #
+          # @param scenario [Scenario] The scenario the examples belong to
+          # @param location [Array<String>] Backtrace RSpec takes the example's source location from
+          # @api private
+          def rspec_agents_define_scenario_examples(scenario, location)
+            original_it = method(:it)
 
-                # Override `it` temporarily to inject scenario
-                define_singleton_method(:it) do |description = nil, *test_args, **metadata, &test_block|
-                  # Add scenario to metadata
-                  metadata[:rspec_agents_scenario] = captured_scenario
+            define_singleton_method(:it) do |description = nil, *test_args, **metadata, &test_block|
+              metadata = ScenarioSetDSL.scenario_metadata(scenario).merge(metadata)
+              metadata[:rspec_agents_scenario] = scenario
 
-                  # Pass the caller from scenario_set so RSpec captures the correct
-                  # source location (the spec file) instead of this DSL file
-                  metadata[:caller] = scenario_set_caller
+              # So RSpec captures the spec file as the source location, not this DSL file
+              metadata[:caller] = location
 
-                  # Create a wrapped test block that sets the instance variable
-                  wrapped_test_block = proc do
-                    @rspec_agents_current_scenario = captured_scenario
-                    instance_eval(&test_block)
-                  end
+              # Without a block `it` declares a pending example, as in plain RSpec
+              next original_it.call(description, *test_args, **metadata) unless test_block
 
-                  # Call original it with wrapped block
-                  original_it.call(description, *test_args, **metadata, &wrapped_test_block)
-                end
-
-                # Call user's block
-                block.call(captured_scenario, *args)
-
-                # Restore original it method
-                define_singleton_method(:it, original_it)
+              wrapped_test_block = proc do
+                @rspec_agents_current_scenario = scenario
+                instance_eval(&test_block)
               end
 
-              # Execute the wrapped block
-              instance_eval(&wrapped_block)
+              original_it.call(description, *test_args, **metadata, &wrapped_test_block)
             end
+
+            yield
+          ensure
+            define_singleton_method(:it, original_it) if original_it
           end
 
           # Access all defined scenario sets
           # @return [Hash<String, Array<Scenario>>] Map of scenario set names to scenarios
           def scenarios
             @scenarios ||= {}
+          end
+
+          # Access all defined scenario sets as ScenarioSet objects
+          # @return [Hash<String, ScenarioSet>]
+          def scenario_sets
+            @scenario_sets ||= {}
           end
 
           private
