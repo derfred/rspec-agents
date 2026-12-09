@@ -31,6 +31,7 @@ module RSpec
           # @param name [String] Name of the scenario set (for documentation)
           # @param from [String, nil] Path to scenario data file (JSON) - optional if scenarios provided
           # @param scenarios [Array<Hash>, nil] Inline array of scenario hashes - optional if from provided
+          # @param as [Class] Scenario class each row is built with; it validates its own rows
           # @yield [scenario] Block that defines the test for each scenario
           # @yieldparam scenario [Scenario] Scenario data
           #
@@ -54,7 +55,7 @@ module RSpec
           #       end
           #     end
           #   end
-          def scenario_set(name, from: nil, scenarios: nil, &block)
+          def scenario_set(name, from: nil, scenarios: nil, as: Scenario, &block)
             # Capture the caller location so examples get the correct source location
             # instead of pointing to this DSL file
             scenario_set_caller = caller
@@ -72,9 +73,9 @@ module RSpec
 
             # Load scenarios from file or inline array
             loaded_scenarios = if scenarios
-                                 load_from_array(name, scenarios)
+                                 load_from_array(name, scenarios, as)
                                else
-                                 load_from_file(name, from)
+                                 load_from_file(name, from, as)
                                end
 
             # Store scenarios for potential aggregation use
@@ -134,7 +135,7 @@ module RSpec
           # @param name [String] Scenario set name (for error messages)
           # @param file_path [String] Path to JSON file
           # @return [Array<Scenario>] Loaded scenarios
-          def load_from_file(name, file_path)
+          def load_from_file(name, file_path, scenario_class = Scenario)
             base_path = if defined?(Rails) && Rails.respond_to?(:root)
                           Rails.root.to_s
                         elsif File.absolute_path?(file_path)
@@ -144,7 +145,7 @@ module RSpec
                         end
 
             begin
-              ScenarioLoader.load(file_path, base_path: base_path)
+              ScenarioLoader.load(file_path, base_path: base_path, as: scenario_class)
             rescue ScenarioLoader::LoadError, ScenarioLoader::ValidationError => e
               raise RSpec::Core::ExampleGroup::WrongScopeError, "Error loading scenarios for '#{name}': #{e.message}"
             end
@@ -154,9 +155,9 @@ module RSpec
           # @param name [String] Scenario set name (for error messages)
           # @param scenarios_array [Array<Hash>] Array of scenario hashes
           # @return [Array<Scenario>] Loaded scenarios
-          def load_from_array(name, scenarios_array)
+          def load_from_array(name, scenarios_array, scenario_class = Scenario)
             begin
-              ScenarioLoader.load_from_array(scenarios_array)
+              ScenarioLoader.load_from_array(scenarios_array, as: scenario_class)
             rescue ScenarioLoader::ValidationError => e
               raise RSpec::Core::ExampleGroup::WrongScopeError, "Error loading scenarios for '#{name}': #{e.message}"
             end

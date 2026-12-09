@@ -143,13 +143,13 @@ module RSpec
 
       # Scenario data for serialization
       # Captures the scenario definition used in a test
-      ScenarioData = Data.define(:id, :name, :goal, :personality, :context, :verification, :data) do
+      ScenarioData = Data.define(:id, :name, :goal, :personality, :context, :verification, :tags, :data) do
         include DataClassMethods
         extend DataClassFromH
 
-        def initialize(id:, name:, goal:, personality: nil, context: nil, verification: nil, data: {})
+        def initialize(id:, name:, goal: nil, personality: nil, context: nil, verification: nil, tags: nil, data: {})
           super(id: id, name: name, goal: goal, personality: personality,
-                context: context, verification: verification, data: data || {})
+                context: context, verification: verification, tags: tags || [], data: data || {})
         end
 
         def self.from_h(hash)
@@ -161,23 +161,38 @@ module RSpec
             personality:  get(hash, :personality),
             context:      get(hash, :context),
             verification: get(hash, :verification),
+            tags:         get(hash, :tags),
             data:         get(hash, :data) || {}
           )
         end
 
-        # Create from a Scenario object
+        # Create from a Scenario object, or from what Scenario#serialize made
+        # of one on its way through a worker's event stream.
         def self.from_scenario(scenario)
           return nil unless scenario
+
+          serialized = serialized_scenario(scenario)
+          data = get(serialized, :data) || {}
           new(
-            id:           scenario.identifier,
-            name:         scenario[:name] || scenario[:id],
-            goal:         scenario[:goal],
-            personality:  scenario[:personality],
-            context:      scenario[:context],
-            verification: scenario[:verification],
-            data:         scenario.to_h
+            id:           get(serialized, :identifier),
+            name:         get(serialized, :name),
+            goal:         get(data, :goal),
+            personality:  get(data, :personality),
+            context:      get(data, :context),
+            verification: get(data, :verification),
+            tags:         get(serialized, :tags),
+            data:         data
           )
         end
+
+        def self.serialized_scenario(scenario)
+          return scenario.serialize if scenario.respond_to?(:serialize)
+          # A raw row, as older event streams carried it
+          return Scenario.new(scenario).serialize unless scenario.key?(:identifier) || scenario.key?("identifier")
+
+          scenario
+        end
+        private_class_method :serialized_scenario
       end
 
       SummaryStats = Data.define(:example_count, :passed_count, :failed_count, :pending_count, :total_duration_ms) do

@@ -19,12 +19,13 @@ module RSpec
       # Load scenarios from a data source
       # @param source [String] File path to JSON file
       # @param base_path [String, nil] Base directory for resolving relative paths
+      # @param as [Class] Scenario class each row is built with
       # @return [Array<Scenario>] Array of loaded scenarios
       # @raise [LoadError] If file cannot be loaded
       # @raise [ValidationError] If scenario data is invalid
-      def self.load(source, base_path: nil)
+      def self.load(source, base_path: nil, as: Scenario)
         if source.is_a?(String) && (source.end_with?(".json") || source.end_with?(".JSON"))
-          load_json(source, base_path: base_path)
+          load_json(source, base_path: base_path, as: as)
         else
           raise LoadError, "Unsupported scenario source: #{source}. Only .json files are currently supported."
         end
@@ -32,19 +33,21 @@ module RSpec
 
       # Load scenarios from an inline array of hashes
       # @param scenarios_array [Array<Hash>] Array of scenario data hashes
+      # @param as [Class] Scenario class each row is built with
       # @return [Array<Scenario>] Array of loaded scenarios
       # @raise [ValidationError] If scenario data is invalid
-      def self.load_from_array(scenarios_array)
-        parse_scenarios(scenarios_array, "inline array")
+      def self.load_from_array(scenarios_array, as: Scenario)
+        parse_scenarios(scenarios_array, "inline array", as)
       end
 
       # Load scenarios from JSON file
       # @param file_path [String] Path to JSON file
       # @param base_path [String, nil] Base directory for resolving relative paths
+      # @param as [Class] Scenario class each row is built with
       # @return [Array<Scenario>] Array of loaded scenarios
       # @raise [LoadError] If file cannot be loaded
       # @raise [ValidationError] If JSON structure is invalid
-      def self.load_json(file_path, base_path: nil)
+      def self.load_json(file_path, base_path: nil, as: Scenario)
         resolved_path = resolve_path(file_path, base_path)
 
         unless File.exist?(resolved_path)
@@ -62,66 +65,44 @@ module RSpec
           raise LoadError, "Error reading scenario file #{resolved_path}: #{e.message}"
         end
 
-        parse_scenarios(data, resolved_path)
+        parse_scenarios(data, resolved_path, as)
       end
 
-      # Parse scenario data and wrap in Scenario objects
+      # Build one scenario per row. The loader checks only the structure (an
+      # array of objects); what a row must contain is the scenario class's
+      # business (Scenario.required_fields, Scenario#validate!). Every invalid
+      # row is reported, not just the first.
       # @param data [Object] Parsed JSON data
       # @param file_path [String] Original file path (for error messages)
+      # @param scenario_class [Class] Scenario class each row is built with
       # @return [Array<Scenario>] Array of scenarios
       # @raise [ValidationError] If data structure is invalid
-      def self.parse_scenarios(data, file_path)
+      def self.parse_scenarios(data, file_path, scenario_class = Scenario)
         unless data.is_a?(Array)
           raise ValidationError, "Scenario file #{file_path} must contain a JSON array, got #{data.class}"
         end
 
-        data.each_with_index.map do |scenario_data, index|
-          validate_scenario(scenario_data, index, file_path)
-          Scenario.new(scenario_data, index: index)
+        errors = []
+        scenarios = data.each_with_index.filter_map do |row, index|
+          build_scenario(scenario_class, row, index)
+        rescue Scenario::Invalid, KeyError, ArgumentError, TypeError => e
+          errors << "Scenario at index #{index} in #{file_path}: #{e.message}"
+          nil
         end
+
+        raise ValidationError, errors.join("\n") unless errors.empty?
+
+        scenarios
       end
 
-      # Validate scenario data structure
-      # @param data [Object] Scenario data
-      # @param index [Integer] Scenario index in array
-      # @param file_path [String] Original file path (for error messages)
-      # @raise [ValidationError] If scenario is invalid
-      def self.validate_scenario(data, index, file_path)
-        unless data.is_a?(Hash)
-          raise ValidationError, "Scenario at index #{index} in #{file_path} must be a hash, got #{data.class}"
-        end
+      # @raise [Scenario::Invalid]
+      def self.build_scenario(scenario_class, row, index)
+        raise Scenario::Invalid, "must be a hash, got #{row.class}" unless row.is_a?(Hash)
 
-        # Validate required fields
-        required_fields = [:name, :goal]
-        missing_fields = required_fields.reject { |field| data.key?(field.to_s) || data.key?(field) }
-
-        unless missing_fields.empty?
-          raise ValidationError, "Scenario at index #{index} in #{file_path} is missing required fields: #{missing_fields.join(', ')}"
-        end
-
-        # Validate field types if present
-        validate_field_type(data, :name, String, index, file_path)
-        validate_field_type(data, :goal, String, index, file_path)
-        validate_field_type(data, :context, Array, index, file_path, optional: true)
-        validate_field_type(data, :personality, String, index, file_path, optional: true)
-        validate_field_type(data, :verification, Hash, index, file_path, optional: true)
-      end
-
-      # Validate that a field has the expected type
-      # @param data [Hash] Scenario data
-      # @param field [Symbol] Field name
-      # @param expected_type [Class] Expected type
-      # @param index [Integer] Scenario index
-      # @param file_path [String] Original file path
-      # @param optional [Boolean] Whether field is optional
-      # @raise [ValidationError] If field has wrong type
-      def self.validate_field_type(data, field, expected_type, index, file_path, optional: false)
-        value = data[field.to_s] || data[field]
-        return if value.nil? && optional
-        return if value.nil? && !optional # Will be caught by required field check
-
-        unless value.is_a?(expected_type)
-          raise ValidationError, "Scenario at index #{index} in #{file_path}: field '#{field}' must be #{expected_type}, got #{value.class}"
+        if scenario_class.respond_to?(:build)
+          scenario_class.build(row, index: index)
+        else
+          scenario_class.new(row, index: index).tap { |s| s.validate! if s.respond_to?(:validate!) }
         end
       end
 
@@ -139,7 +120,7 @@ module RSpec
         end
       end
 
-      private_class_method :parse_scenarios, :validate_scenario, :validate_field_type, :resolve_path
+      private_class_method :parse_scenarios, :build_scenario, :resolve_path
     end
   end
 end

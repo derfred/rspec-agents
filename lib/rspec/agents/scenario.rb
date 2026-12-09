@@ -20,14 +20,102 @@ module RSpec
     #   scenario[:goal] # => "Find a venue for 50 people"
     #   scenario.identifier # => "scenario_a1b2c3d4"
     #
+    #
+    # == Typed scenarios
+    #
+    # Subclass Scenario to give a scenario set its own row type
+    # (`scenario_set "cases", from: "cases.json", as: ReconciliationCase`).
+    # The subclass owns its validation and may override what the framework
+    # asks of every scenario:
+    #
+    #   identifier   stable id used to match an example across runs
+    #                (default: a hash of the whole row)
+    #   name         shown in reports (default: the row's name, then id)
+    #   tags         RSpec metadata applied to each generated example
+    #   to_h         the row as stored in the run data
+    #
+    # @example
+    #   class ReconciliationCase < RSpec::Agents::Scenario
+    #     def self.required_fields = %i[case_id targets]
+    #
+    #     def identifier = self[:case_id]
+    #     def tags       = [self[:tier].to_sym]
+    #
+    #     def validate!
+    #       super
+    #       invalid!("targets must not be empty") if self[:targets].empty?
+    #     end
+    #   end
+    #
     class Scenario
+      # Raised by #validate! for a row the scenario class does not accept.
+      class Invalid < StandardError; end
+
+      # Type checks applied by the base class to the fields it knows about.
+      FIELD_TYPES = { name: String, goal: String, context: Array, personality: String, verification: Hash }.freeze
+
       attr_reader :data, :index
+
+      # Fields every row must carry. Override in a subclass.
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[name goal]
+      end
+
+      # Build and validate a scenario from a row. This is what the loader
+      # calls; `new` alone does not validate.
+      # @raise [Invalid]
+      def self.build(data, index: nil)
+        new(data, index: index).tap(&:validate!)
+      end
 
       # @param data [Hash] Scenario attributes
       # @param index [Integer, nil] Optional index in scenario set
       def initialize(data, index: nil)
         @data = data.is_a?(Hash) ? data.transform_keys(&:to_sym) : {}
         @index = index
+      end
+
+      # Check this row. The base class checks `required_fields` and the types
+      # of the simulator fields; subclasses add their own checks and call super
+      # (or not, to replace them).
+      # @raise [Invalid]
+      def validate!
+        missing = self.class.required_fields.reject { |field| @data.key?(field.to_sym) }
+        invalid!("is missing required fields: #{missing.join(', ')}") unless missing.empty?
+
+        FIELD_TYPES.each do |field, type|
+          value = @data[field]
+          next if value.nil? || value.is_a?(type)
+
+          invalid!("field '#{field}' must be #{type}, got #{value.class}")
+        end
+      end
+
+      # Name shown in reports and logs
+      # @return [String, nil]
+      def name
+        @data[:name] || @data[:id]
+      end
+
+      # RSpec metadata for the examples generated from this scenario: an Array
+      # of tags (`[:gold, :hotel]`) or a Hash (`{ tier: :gold }`), so that
+      # `--tag gold` selects them.
+      # @return [Array<Symbol>, Hash]
+      def tags
+        []
+      end
+
+      # What travels in events and run data: the row plus what the scenario
+      # class computed from it.
+      # @return [Hash]
+      def serialize
+        {
+          identifier: identifier,
+          name:       name,
+          tags:       tags,
+          data:       to_h
+        }
       end
 
       # Access scenario data by key
@@ -85,8 +173,7 @@ module RSpec
       # Human-readable representation
       # @return [String]
       def inspect
-        name = @data[:name] || @data[:id] || "unnamed"
-        "#<Scenario:#{identifier} \"#{name}\">"
+        "#<Scenario:#{identifier} \"#{name || 'unnamed'}\">"
       end
 
       # String representation
@@ -111,6 +198,11 @@ module RSpec
       end
 
       private
+
+      # @raise [Invalid]
+      def invalid!(message)
+        raise Invalid, message
+      end
 
       # Normalize data structure for consistent hashing
       # Sorts hash keys recursively to ensure same data produces same hash
