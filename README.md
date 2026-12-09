@@ -59,6 +59,36 @@ You can also script conversations yourself with `user.says "..."` and assert aft
 
 The [Scenario Guide](lib/rspec/agents/doc/scenario_guide.md) covers the rest of the DSL.
 
+## Data-driven specs
+
+`scenario_set` turns rows of data into examples. Give it a scenario class to type the rows:
+
+```ruby
+class ReconciliationCase < RSpec::Agents::Scenario
+  def self.required_fields = %i[case_id targets]   # checked when the set is loaded
+
+  def identifier = self[:case_id]                  # matches a case across runs
+  def name       = "case #{self[:case_id]}"
+
+  def validate!
+    super
+    invalid!("targets must not be empty") if self[:targets].empty?
+  end
+end
+
+RSpec.describe "Offer reconciliation", type: :agent do
+  scenario_set "offers", from: "cases.json", as: ReconciliationCase do |c|
+    it "reconciles #{c.name}" do
+      user.says c[:request]
+    end
+  end
+end
+```
+
+- **Typed scenarios.** The class named by `as:` validates its own rows (`required_fields`,
+  `validate!`); every invalid row is reported at once, with its index. Without `as:`, rows are plain
+  `Scenario`s and must carry `name` and `goal`.
+
 ## Running specs with `rspec-agents`
 
 The gem ships an `rspec-agents` binary. It runs your specs with conversation-aware terminal output:

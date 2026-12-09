@@ -23,6 +23,8 @@ module RSpec
         def forward_event(event)
           event_type = event.class.name.split("::").last
           payload = event.to_h
+          scenario = payload[:scenario]
+          payload = payload.merge(scenario: scenario.serialize) if scenario.respond_to?(:serialize)
 
           notification = {
             type:       "event",
