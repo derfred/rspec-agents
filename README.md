@@ -61,7 +61,8 @@ The [Scenario Guide](lib/rspec/agents/doc/scenario_guide.md) covers the rest of 
 
 ## Data-driven specs
 
-`scenario_set` turns rows of data into examples. Give it a scenario class to type the rows:
+`scenario_set` turns rows of data into examples. It returns a set to loop over; give it a
+scenario class to type the rows:
 
 ```ruby
 class ReconciliationCase < RSpec::Agents::Scenario
@@ -69,6 +70,7 @@ class ReconciliationCase < RSpec::Agents::Scenario
 
   def identifier = self[:case_id]                  # matches a case across runs
   def name       = "case #{self[:case_id]}"
+  def tags       = [self[:tier].to_sym]            # RSpec metadata: `rspec --tag gold`
 
   def validate!
     super
@@ -77,7 +79,9 @@ class ReconciliationCase < RSpec::Agents::Scenario
 end
 
 RSpec.describe "Offer reconciliation", type: :agent do
-  scenario_set "offers", from: "cases.json", as: ReconciliationCase do |c|
+  cases = scenario_set "offers", from: "cases.json", as: ReconciliationCase
+
+  cases.each do |c|
     it "reconciles #{c.name}" do
       user.says c[:request]
     end
@@ -88,6 +92,9 @@ end
 - **Typed scenarios.** The class named by `as:` validates its own rows (`required_fields`,
   `validate!`); every invalid row is reported at once, with its index. Without `as:`, rows are plain
   `Scenario`s and must carry `name` and `goal`.
+- **The set.** `scenario_set` returns a `ScenarioSet`; every `it` inside `each` becomes an example
+  of that scenario and carries the scenario's `tags` as RSpec metadata. The block form
+  (`scenario_set ... do |scenario|`) still works. Identifiers must be unique within a set.
 
 ## Running specs with `rspec-agents`
 
