@@ -166,7 +166,7 @@ module RSpec
             return unless example
 
             evaluation = EvaluationData.new(
-              name:            event.description,
+              name:            event.name || event.description,
               description:     event.description,
               passed:          event.passed,
               reasoning:       nil,
@@ -174,7 +174,9 @@ module RSpec
               mode:            event.mode,
               type:            event.type,
               failure_message: event.failure_message,
-              metadata:        event.metadata || {}
+              metadata:        event.metadata || {},
+              score:           event.score,
+              weight:          event.weight
             )
             example.add_evaluation(evaluation)
           end

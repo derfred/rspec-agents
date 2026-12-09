@@ -210,7 +210,8 @@ module RSpec
       # @param failure_message [String, nil] Reason for failure
       # @param metadata [Hash] Additional context
       # @return [EvaluationResult] The recorded result
-      def record_evaluation(mode:, type:, description:, passed:, failure_message: nil, metadata: {})
+      def record_evaluation(mode:, type:, description:, passed:, failure_message: nil, metadata: {},
+                            name: nil, score: nil, weight: nil)
         turn_number = @turns.size
         enriched_metadata = metadata.merge(
           turn_number: turn_number,
@@ -223,7 +224,10 @@ module RSpec
           description:     description,
           passed:          passed,
           failure_message: failure_message,
-          metadata:        enriched_metadata
+          metadata:        enriched_metadata,
+          name:            name,
+          score:           score,
+          weight:          weight
         )
         @evaluation_results << result
 
@@ -236,7 +240,10 @@ module RSpec
           passed:          passed,
           failure_message: failure_message,
           metadata:        metadata,
-          time:            Time.now
+          time:            Time.now,
+          name:            result.name,
+          score:           result.score,
+          weight:          result.weight
         ))
 
         result

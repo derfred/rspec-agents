@@ -112,14 +112,18 @@ module RSpec
         end
       end
 
-      EvaluationData = Data.define(:name, :description, :passed, :reasoning, :timestamp, :mode, :type, :failure_message, :metadata) do
+      EvaluationData = Data.define(:name, :description, :passed, :reasoning, :timestamp, :mode, :type, :failure_message, :metadata, :score, :weight) do
         include DataClassMethods
         extend DataClassFromH
 
-        def initialize(name:, description:, passed:, timestamp:, reasoning: nil, mode: nil, type: nil, failure_message: nil, metadata: {})
+        # @param score [Numeric, nil] graded result between 0 and 1; defaults to 1 or 0 from `passed`
+        # @param weight [Numeric, nil] weight of this evaluation in weighted aggregates
+        def initialize(name:, description:, passed:, timestamp:, reasoning: nil, mode: nil, type: nil, failure_message: nil,
+                       metadata: {}, score: nil, weight: nil)
+          score = passed ? 1.0 : 0.0 if score.nil? && !passed.nil?
           super(name: name, description: description, passed: passed, reasoning: reasoning,
                 timestamp: timestamp, mode: mode&.to_sym, type: type&.to_sym, failure_message: failure_message,
-                metadata: wrap_metadata(metadata))
+                metadata: wrap_metadata(metadata), score: score&.to_f, weight: weight&.to_f)
         end
 
         # Whether this is a soft evaluation (quality metric, doesn't affect test pass/fail)
@@ -137,7 +141,8 @@ module RSpec
           new(name: get(hash, :name), description: get(hash, :description), passed: get(hash, :passed),
               reasoning: get(hash, :reasoning), timestamp: parse_time(get(hash, :timestamp)),
               mode: get(hash, :mode)&.to_sym, type: get(hash, :type)&.to_sym,
-              failure_message: get(hash, :failure_message), metadata: get(hash, :metadata) || {})
+              failure_message: get(hash, :failure_message), metadata: get(hash, :metadata) || {},
+              score: get(hash, :score), weight: get(hash, :weight))
         end
       end
 
@@ -394,14 +399,25 @@ module RSpec
         class << self
           def write(path, run_data)
             FileUtils.mkdir_p(File.dirname(path))
-            File.write(path, JSON.pretty_generate(run_data.to_h))
+            File.write(path, JSON.pretty_generate(run_data.to_h.merge(aggregates: aggregates(run_data))))
           end
 
           def read(path)
             RunData.from_h(JSON.parse(File.read(path)))
+          end
+
+          private
+
+          # Derived from the examples, so written for readers of the file and
+          # ignored when it is read back.
+          def aggregates(run_data)
+            { criteria: RunDataAggregator.new(run_data).criteria_aggregates }
           end
         end
       end
     end
   end
 end
+
+# JsonFile writes the aggregates this computes
+require_relative "serialization/run_data_aggregator"

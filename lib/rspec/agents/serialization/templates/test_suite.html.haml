@@ -78,6 +78,8 @@
                   %th Criterion
                   %th Evaluated
                   %th Passed
+                  %th Score
+                  %th Weighted
                   %th Rate
               %tbody
                 - agg[:quality][:by_criterion].each do |name, stats|
@@ -85,6 +87,8 @@
                     %td.criterion-name-cell= name
                     %td.criterion-num-cell= stats[:evaluated]
                     %td.criterion-num-cell= stats[:passed]
+                    %td.criterion-num-cell{title: "mean score over #{stats[:units]} scenarios or examples, with its standard error"}= stats[:stderr] ? format("%.2f ± %.2f", stats[:mean_score], stats[:stderr]) : format("%.2f", stats[:mean_score])
+                    %td.criterion-num-cell{title: "mean score weighted by each evaluation's weight"}= stats[:weighted_mean_score] ? format("%.2f", stats[:weighted_mean_score]) : "–"
                     %td.criterion-rate-cell
                       .rate-bar-container
                         .rate-bar

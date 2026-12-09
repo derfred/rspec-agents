@@ -90,6 +90,28 @@ To render an HTML report from saved JSON later:
 bundle exec rspec-agents render tmp/run.json --html tmp/report.html
 ```
 
+## Graded evaluations
+
+Every evaluation has a score between 0 and 1. A plain matcher scores 1 or 0. A matcher that answers
+`score` after `matches?` says how close the value was, while `matches?` still decides pass or fail:
+
+```ruby
+RSpec::Matchers.define :match_money do |expected|
+  match { |actual| @actual = actual; (actual - expected).abs <= 0.01 * expected }
+  define_method(:score) { [1.0 - (@actual - expected).abs / expected.to_f, 0.0].max }
+end
+
+evaluate(result.document_class).to eq(:quote)                                  # 1 or 0
+evaluate(result.total, as: "lodging.room", weight: 12_000).to match_money(12_000)
+```
+
+`as:` names the criterion the result counts towards (default: the matcher's description) and
+`weight:` its weight in weighted means. Scores are recorded for `expect` as well.
+
+The HTML report and the `aggregates` section of the run JSON give, per criterion, the pass rate, the
+mean score with its standard error, and the weighted mean score. The mean is taken over scenarios,
+with all of a scenario's examples averaged first; without scenarios, over examples.
+
 ## Agent adapters
 
 rspec-agents never calls your agent directly. It goes through an **adapter**, a subclass of `RSpec::Agents::Agents::Base` that turns the conversation history into a request to your agent and turns the reply into an `AgentResponse`. Your agent can be an HTTP API, an in-process Ruby service or an LLM chain; only the adapter needs to change.
