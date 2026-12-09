@@ -111,7 +111,8 @@ module RSpec
             example_count: notification.count,
             load_time:     notification.load_time,
             seed:          RSpec.configuration.seed,
-            time:          Time.now
+            time:          Time.now,
+            metadata:      RSpec::Agents.run_metadata
           ))
         end
 

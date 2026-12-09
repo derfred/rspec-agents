@@ -28,7 +28,8 @@ module RSpec
               run_id: SecureRandom.uuid,
               started_at: event.time,
               seed: event.seed,
-              git_commit: GitHelpers.current_commit
+              git_commit: GitHelpers.current_commit,
+              metadata: event.metadata
             )
           end
         end
