@@ -39,7 +39,7 @@ module RSpec
 
         module ClassMethods
           # Define a set of scenarios loaded from an external data source or inline array.
-          # With a block, generates one RSpec example per scenario for
+          # With a block, generates one RSpec example per scenario (and trial) for
           # every `it` in the block. Without one, returns the set to loop over:
           # `scenario_set(...).each { |scenario| it ... }`.
           #
@@ -47,6 +47,7 @@ module RSpec
           # @param from [String, nil] Path to scenario data file (JSON) - optional if scenarios provided
           # @param scenarios [Array<Hash>, nil] Inline array of scenario hashes - optional if from provided
           # @param as [Class] Scenario class each row is built with; it validates its own rows
+          # @param trials [Integer] How many times each scenario is run
           # @yield [scenario] Block that defines the test for each scenario
           # @yieldparam scenario [Scenario] Scenario data
           # @return [ScenarioSet]
@@ -60,14 +61,14 @@ module RSpec
           #     end
           #   end
           #
-          # @example Typed scenarios, looped over
-          #   cases = scenario_set "offers", from: "cases.json", as: ReconciliationCase
+          # @example Typed scenarios, three trials each
+          #   cases = scenario_set "offers", from: "cases.json", as: ReconciliationCase, trials: 3
           #   cases.each do |c|
           #     it "reconciles #{c.name}" do
           #       user.starts_agent(c.input)
           #     end
           #   end
-          def scenario_set(name, from: nil, scenarios: nil, as: Scenario, &block)
+          def scenario_set(name, from: nil, scenarios: nil, as: Scenario, trials: 1, &block)
             # Validate arguments - must provide either from: or scenarios:, but not both
             if from.nil? && scenarios.nil?
               raise RSpec::Core::ExampleGroup::WrongScopeError,
@@ -87,8 +88,8 @@ module RSpec
                                end
 
             set = begin
-              ScenarioSet.new(name: name, scenarios: loaded_scenarios, group: self)
-            rescue ScenarioSet::DuplicateIdentifier => e
+              ScenarioSet.new(name: name, scenarios: loaded_scenarios, trials: trials, group: self)
+            rescue ScenarioSet::DuplicateIdentifier, ArgumentError => e
               raise RSpec::Core::ExampleGroup::WrongScopeError, "Error loading scenarios for '#{name}': #{e.message}"
             end
 
@@ -103,7 +104,7 @@ module RSpec
           # Run a block in which every `it` defines an example of `scenario`.
           # Used by ScenarioSet#each; not part of the spec-writing API.
           #
-          # @param scenario [Scenario] The scenario the examples belong to
+          # @param scenario [Scenario] The scenario (and trial) the examples belong to
           # @param location [Array<String>] Backtrace RSpec takes the example's source location from
           # @api private
           def rspec_agents_define_scenario_examples(scenario, location)
@@ -115,6 +116,10 @@ module RSpec
 
               # So RSpec captures the spec file as the source location, not this DSL file
               metadata[:caller] = location
+
+              if description && scenario.trial
+                description = "#{description} (trial #{scenario.trial}/#{scenario.trial_count})"
+              end
 
               # Without a block `it` declares a pending example, as in plain RSpec
               next original_it.call(description, *test_args, **metadata) unless test_block

@@ -62,7 +62,7 @@ The [Scenario Guide](lib/rspec/agents/doc/scenario_guide.md) covers the rest of 
 ## Data-driven specs
 
 `scenario_set` turns rows of data into examples. It returns a set to loop over; give it a
-scenario class to type the rows:
+scenario class to type the rows, and `trials:` to run each one several times:
 
 ```ruby
 class ReconciliationCase < RSpec::Agents::Scenario
@@ -79,7 +79,7 @@ class ReconciliationCase < RSpec::Agents::Scenario
 end
 
 RSpec.describe "Offer reconciliation", type: :agent do
-  cases = scenario_set "offers", from: "cases.json", as: ReconciliationCase
+  cases = scenario_set "offers", from: "cases.json", as: ReconciliationCase, trials: 3
 
   cases.each do |c|
     it "reconciles #{c.name}" do
@@ -95,6 +95,10 @@ end
 - **The set.** `scenario_set` returns a `ScenarioSet`; every `it` inside `each` becomes an example
   of that scenario and carries the scenario's `tags` as RSpec metadata. The block form
   (`scenario_set ... do |scenario|`) still works. Identifiers must be unique within a set.
+- **Trials.** With `trials: 3` each `it` in the loop becomes one example per scenario and trial,
+  named `"... (trial 2/3)"`; `scenario.trial` gives the number, and each example's trial is in the
+  run JSON. Trial 1 keeps the stable id the example has without trials, so a run with trials stays
+  comparable to one without.
 
 ## Running specs with `rspec-agents`
 
