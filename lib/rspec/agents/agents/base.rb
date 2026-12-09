@@ -52,6 +52,21 @@ module RSpec
           new(context: context)
         end
 
+        # What this adapter contributes to the run header: facts about the agent
+        # under test that hold for the whole run and are needed to tell two runs
+        # apart - the model, a prompt version, the endpoint. Asked once per run,
+        # before any example; stored under `metadata.agent` in the run data.
+        #
+        # @return [Hash] JSON-serializable values
+        #
+        # @example
+        #   def self.run_metadata
+        #     { model: ENV.fetch("AGENT_MODEL"), prompt_digest: Prompts.digest }
+        #   end
+        def self.run_metadata
+          {}
+        end
+
         # @param context [Hash] Test execution context
         def initialize(context: {})
           @context = context

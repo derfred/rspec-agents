@@ -333,12 +333,16 @@ module RSpec
         include SerializationHelpers
         extend DataClassFromH
 
-        attr_reader :run_id, :started_at, :seed, :examples, :scenarios, :git_commit
+        attr_reader :run_id, :started_at, :seed, :examples, :scenarios, :git_commit, :metadata
         attr_accessor :finished_at
 
-        def initialize(run_id:, started_at:, finished_at: nil, seed: nil, git_commit: nil, examples: {}, scenarios: {})
+        # @param metadata [Hash] the run header: what was under test and with what
+        #   (see RSpec::Agents.run_metadata)
+        def initialize(run_id:, started_at:, finished_at: nil, seed: nil, git_commit: nil, examples: {}, scenarios: {},
+                       metadata: {})
           @run_id, @started_at, @finished_at, @seed = run_id, started_at, finished_at, seed
           @git_commit = git_commit
+          @metadata = wrap_metadata(metadata)
           @examples = examples || {}
           @scenarios = scenarios || {}
         end
@@ -374,14 +378,14 @@ module RSpec
 
         def to_h
           { run_id: @run_id, started_at: serialize_value(@started_at), finished_at: serialize_value(@finished_at),
-            seed: @seed, git_commit: @git_commit, scenarios: @scenarios.transform_values(&:to_h), examples: @examples.transform_values(&:to_h) }
+            seed: @seed, git_commit: @git_commit, metadata: @metadata.to_h, scenarios: @scenarios.transform_values(&:to_h), examples: @examples.transform_values(&:to_h) }
         end
 
         def self.from_h(hash)
           return nil unless hash
           new(run_id: get(hash, :run_id), started_at: parse_time(get(hash, :started_at)),
               finished_at: parse_time(get(hash, :finished_at)), seed: get(hash, :seed),
-              git_commit: get(hash, :git_commit),
+              git_commit: get(hash, :git_commit), metadata: get(hash, :metadata) || {},
               scenarios: (get(hash, :scenarios) || {}).transform_values { |s| ScenarioData.from_h(s) },
               examples: (get(hash, :examples) || {}).transform_values { |e| ExampleData.from_h(e) })
         end
