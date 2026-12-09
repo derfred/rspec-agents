@@ -185,6 +185,14 @@ module RSpec
           )
         end
 
+        # The trial a scenario instance stands for (nil without `trials:`).
+        # @return [Integer, nil]
+        def self.trial_of(scenario)
+          return nil unless scenario
+
+          get(serialized_scenario(scenario), :trial)
+        end
+
         def self.serialized_scenario(scenario)
           return scenario.serialize if scenario.respond_to?(:serialize)
           # A raw row, as older event streams carried it
@@ -275,15 +283,16 @@ module RSpec
         extend DataClassFromH
 
         attr_reader :id, :stable_id, :canonical_path, :file, :description, :location, :started_at, :evaluations, :metadata
-        attr_accessor :status, :finished_at, :duration_ms, :exception, :conversation, :scenario_id, :rendered_extensions
+        attr_accessor :status, :finished_at, :duration_ms, :exception, :conversation, :scenario_id, :trial, :rendered_extensions
 
         def initialize(id:, file:, description:, location:, started_at:, status: :pending,
-                       stable_id: nil, canonical_path: nil, scenario_id: nil,
+                       stable_id: nil, canonical_path: nil, scenario_id: nil, trial: nil,
                        finished_at: nil, duration_ms: nil, exception: nil, conversation: nil,
                        evaluations: [], metadata: {}, rendered_extensions: nil)
           @id, @file, @description, @location = id, file, description, location
           @stable_id, @canonical_path = stable_id, canonical_path
           @scenario_id = scenario_id
+          @trial = trial
           @status, @started_at, @finished_at, @duration_ms = status.to_sym, started_at, finished_at, duration_ms
           @exception, @conversation, @evaluations = exception, conversation, evaluations || []
           @metadata = wrap_metadata(metadata)
@@ -294,7 +303,7 @@ module RSpec
 
         def to_h
           h = { id: @id, stable_id: @stable_id, canonical_path: @canonical_path, scenario_id: @scenario_id,
-                file: @file, description: @description, location: @location, status: @status.to_s,
+                trial: @trial, file: @file, description: @description, location: @location, status: @status.to_s,
                 started_at: serialize_value(@started_at), finished_at: serialize_value(@finished_at),
                 duration_ms: @duration_ms, exception: @exception&.to_h, conversation: @conversation&.to_h,
                 evaluations: @evaluations.map(&:to_h), metadata: @metadata.to_h }
@@ -306,7 +315,7 @@ module RSpec
           return nil unless hash
           example = new(
             id: get(hash, :id), stable_id: get(hash, :stable_id), canonical_path: get(hash, :canonical_path),
-            scenario_id: get(hash, :scenario_id),
+            scenario_id: get(hash, :scenario_id), trial: get(hash, :trial),
             file: get(hash, :file), description: get(hash, :description),
             location: get(hash, :location), status: get(hash, :status)&.to_sym || :pending,
             started_at: parse_time(get(hash, :started_at)), finished_at: parse_time(get(hash, :finished_at)),

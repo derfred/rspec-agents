@@ -130,6 +130,59 @@ RSpec.describe RSpec::Agents::ScenarioSet, type: :agent do
     end
   end
 
+  describe "trials" do
+    it "defines each example once per trial, naming the trial" do
+      rows = self.rows
+
+      group = agent_group do
+        scenario_set("cases", scenarios: rows, as: ScenarioSetSpecCase, trials: 3).each do |c|
+          it("handles #{c.name}") {}
+        end
+      end
+
+      expect(group.examples.size).to eq(6)
+      expect(group.examples.first(3).map(&:description))
+        .to eq(["handles case a1 (trial 1/3)", "handles case a1 (trial 2/3)", "handles case a1 (trial 3/3)"])
+    end
+
+    it "gives each example its trial number through the scenario" do
+      rows = self.rows
+      seen = []
+
+      group = agent_group do
+        scenario_set("cases", scenarios: rows.first(1), as: ScenarioSetSpecCase, trials: 2).each do |c|
+          it("handles #{c.name}") { seen << [scenario.identifier, scenario.trial] }
+        end
+      end
+
+      run(group)
+      expect(seen).to eq([["a1", 1], ["a1", 2]])
+    end
+
+    it "leaves descriptions and scenarios untouched without trials" do
+      rows = self.rows
+
+      group = agent_group do
+        scenario_set("cases", scenarios: rows, as: ScenarioSetSpecCase).each do |c|
+          it("handles #{c.name}") {}
+        end
+      end
+
+      expect(group.examples.map(&:description)).to eq(["handles case a1", "handles case b2"])
+      expect(group.examples.map { |e| e.metadata[:rspec_agents_scenario].trial }).to all(be_nil)
+    end
+
+    it "rejects a trial count that is not a positive integer" do
+      rows = self.rows
+
+      expect {
+        agent_group do
+          scenario_set "cases", scenarios: rows, as: ScenarioSetSpecCase, trials: 0
+        end
+      }.to raise_error(RSpec::Core::ExampleGroup::WrongScopeError, /trials must be a positive Integer/)
+    end
+  end
+
   it "rejects two scenarios with the same identifier" do
     duplicated = rows + [{ "case_id" => "a1" }]
 
