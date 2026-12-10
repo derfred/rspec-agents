@@ -221,10 +221,22 @@ module RSpec
           HardExpectationWrapper.new(target, conversation: conversation)
         end
 
-        # Soft evaluation - records result without failing test
-        def evaluate(target)
+        # Soft evaluation - records result without failing test.
+        #
+        # Every evaluation carries a score between 0 and 1. A plain matcher
+        # scores 1 or 0; a graded matcher says how close the value was by
+        # answering `score` after `matches?`:
+        #
+        #   evaluate(result.document_class).to eq(:quote)
+        #   evaluate(result.total, criterion: "lodging.room", weight: 12_000).to match_money(expected)
+        #
+        # @param target [Object] the value under evaluation
+        # @param criterion [String, Symbol, nil] criterion the result counts towards in
+        #   the per-criterion aggregates (default: the matcher's description)
+        # @param weight [Numeric, nil] weight of this result in weighted aggregates
+        def evaluate(target, criterion: nil, weight: nil)
           ensure_turn_executor_initialized
-          SoftExpectationWrapper.new(target, conversation: conversation)
+          SoftExpectationWrapper.new(target, conversation: conversation, name: criterion, weight: weight)
         end
 
         private
@@ -256,9 +268,13 @@ module RSpec
       # know about evaluation modes or recording. The wrapper extracts all
       # necessary information from the matcher after running it.
       class BaseExpectationWrapper
-        def initialize(target, conversation:)
+        # @param name [String, Symbol, nil] criterion name recorded with the evaluation
+        # @param weight [Numeric, nil] weight recorded with the evaluation
+        def initialize(target, conversation:, name: nil, weight: nil)
           @target = target
           @conversation = conversation
+          @name = name
+          @weight = weight
         end
 
         def to(matcher)
@@ -321,8 +337,21 @@ module RSpec
             description:     extract_description(matcher, negated),
             passed:          passed,
             failure_message: failure_message,
-            metadata:        extract_metadata(matcher)
+            metadata:        extract_metadata(matcher),
+            name:            @name,
+            score:           extract_score(matcher, passed, negated),
+            weight:          @weight
           )
+        end
+
+        # A graded matcher answers `score` (0..1) once it has matched; any
+        # other matcher scores 1 when the evaluation passed and 0 when not.
+        def extract_score(matcher, passed, negated)
+          raw = matcher.score if matcher.respond_to?(:score)
+          return passed ? 1.0 : 0.0 unless raw.is_a?(Numeric)
+
+          score = raw.to_f.clamp(0.0, 1.0)
+          negated ? 1.0 - score : score
         end
 
         def extract_matcher_type(matcher)

@@ -96,7 +96,15 @@ module RSpec
       # @!attribute passed [Boolean] Whether evaluation passed
       # @!attribute failure_message [String, nil] Reason for failure
       # @!attribute metadata [Hash] Additional context (criterion names, etc.)
-      EvaluationRecorded = Data.define(:example_id, :turn_number, :mode, :type, :description, :passed, :failure_message, :metadata, :time)
+      # @!attribute name [String, nil] Criterion the evaluation counts towards (defaults to the description)
+      # @!attribute score [Float, nil] Graded result between 0 and 1
+      # @!attribute weight [Float, nil] Weight in weighted aggregates
+      EvaluationRecorded = Data.define(:example_id, :turn_number, :mode, :type, :description, :passed, :failure_message,
+                                       :metadata, :time, :name, :score, :weight) do
+        def initialize(name: nil, score: nil, weight: nil, **attributes)
+          super(name: name, score: score, weight: weight, **attributes)
+        end
+      end
 
       # ==========================================================================
       # Utility: Reconstruct event from type name and payload hash

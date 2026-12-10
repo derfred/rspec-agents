@@ -90,7 +90,10 @@ RSpec.describe RSpec::Agents::EvaluationResult do
         description:     "test",
         passed:          false,
         failure_message: "Failed",
-        metadata:        { turn: 1 }
+        metadata:        { turn: 1 },
+        name:            "test",
+        score:           0.0,
+        weight:          nil
       })
     end
   end

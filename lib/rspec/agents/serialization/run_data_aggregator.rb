@@ -92,6 +92,16 @@ module RSpec
           breakdown
         end
 
+        public
+
+        # Per-criterion aggregates, as written to the run JSON (`aggregates`).
+        # @return [Hash{String => Hash}]
+        def criteria_aggregates
+          compute_criteria_stats(@run_data.examples.values)
+        end
+
+        private
+
         def compute_quality_stats(examples)
           all_evaluations = examples.flat_map { |e| e.evaluations || [] }
 
@@ -103,25 +113,71 @@ module RSpec
             total_evals:  total_evals,
             passed_evals: passed_evals,
             rate:         rate,
-            by_criterion: compute_criteria_stats(all_evaluations)
+            by_criterion: compute_criteria_stats(examples)
           }
         end
 
-        def compute_criteria_stats(evaluations)
-          stats = {}
+        # One row per criterion (an evaluation's `name`):
+        #
+        #   evaluated, passed, rate   how many evaluations ran and passed (rate in percent)
+        #   mean_score                mean score over units, where a unit is a scenario
+        #                             (all its examples and evaluations averaged
+        #                             first) or, without scenarios, an example
+        #   stderr                    standard error of that mean (nil below two units)
+        #   units                     how many units the mean is over
+        #   weighted_mean_score       score weighted by each evaluation's `weight`
+        #                             (nil when no evaluation of the criterion has one)
+        def compute_criteria_stats(examples)
+          by_criterion = Hash.new { |hash, name| hash[name] = { evaluations: [], units: Hash.new { |h, k| h[k] = [] } } }
 
-          evaluations.each do |eval|
-            name = eval.name
-            stats[name] ||= { evaluated: 0, passed: 0 }
-            stats[name][:evaluated] += 1
-            stats[name][:passed] += 1 if eval.passed
+          examples.each do |example|
+            unit = example.scenario_id || example.id
+            (example.evaluations || []).each do |evaluation|
+              entry = by_criterion[evaluation.name]
+              entry[:evaluations] << evaluation
+              entry[:units][unit] << evaluation.score.to_f
+            end
           end
 
-          stats.each do |_name, data|
-            data[:rate] = data[:evaluated] > 0 ? (data[:passed].to_f / data[:evaluated] * 100).round(1) : 0.0
+          stats = by_criterion.to_h do |name, entry|
+            evaluations = entry[:evaluations]
+            passed = evaluations.count(&:passed)
+            unit_means = entry[:units].values.map { |scores| scores.sum / scores.size }
+
+            [name, {
+              evaluated:           evaluations.size,
+              passed:              passed,
+              rate:                (passed.to_f / evaluations.size * 100).round(1),
+              mean_score:          mean(unit_means)&.round(4),
+              stderr:              standard_error(unit_means)&.round(4),
+              units:               unit_means.size,
+              weighted_mean_score: weighted_mean(evaluations)&.round(4)
+            }]
           end
 
           stats.sort_by { |name, _| name.to_s }.to_h
+        end
+
+        def mean(values)
+          return nil if values.empty?
+
+          values.sum / values.size
+        end
+
+        # Sample standard deviation over the square root of n
+        def standard_error(values)
+          return nil if values.size < 2
+
+          average = mean(values)
+          variance = values.sum { |value| (value - average)**2 } / (values.size - 1)
+          Math.sqrt(variance / values.size)
+        end
+
+        def weighted_mean(evaluations)
+          weighted = evaluations.select { |evaluation| evaluation.weight && evaluation.weight > 0 }
+          return nil if weighted.empty?
+
+          weighted.sum { |evaluation| evaluation.weight * evaluation.score.to_f } / weighted.sum(&:weight)
         end
 
         def compute_efficiency_stats(examples)
