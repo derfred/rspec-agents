@@ -54,7 +54,7 @@ module RSpec
       # Type checks applied by the base class to the fields it knows about.
       FIELD_TYPES = { name: String, goal: String, context: Array, personality: String, verification: Hash }.freeze
 
-      attr_reader :data, :index
+      attr_reader :data, :index, :trial, :trial_count
 
       # Fields every row must carry. Override in a subclass.
       # @return [Array<Symbol>]
@@ -74,6 +74,8 @@ module RSpec
       def initialize(data, index: nil)
         @data = data.is_a?(Hash) ? data.transform_keys(&:to_sym) : {}
         @index = index
+        @trial = nil
+        @trial_count = nil
       end
 
       # Check this row. The base class checks `required_fields` and the types
@@ -106,15 +108,28 @@ module RSpec
         []
       end
 
+      # A copy of this scenario for one of several repeated trials.
+      # @param number [Integer] 1-based trial number
+      # @param of [Integer] number of trials
+      # @return [Scenario]
+      def with_trial(number, of:)
+        copy = dup
+        copy.instance_variable_set(:@trial, number)
+        copy.instance_variable_set(:@trial_count, of)
+        copy
+      end
+
       # What travels in events and run data: the row plus what the scenario
       # class computed from it.
       # @return [Hash]
       def serialize
         {
-          identifier: identifier,
-          name:       name,
-          tags:       tags,
-          data:       to_h
+          identifier:  identifier,
+          name:        name,
+          tags:        tags,
+          trial:       @trial,
+          trial_count: @trial_count,
+          data:        to_h
         }
       end
 

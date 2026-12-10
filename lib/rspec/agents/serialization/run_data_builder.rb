@@ -45,9 +45,11 @@ module RSpec
 
             # Register scenario if present and get its ID
             scenario_id = nil
+            trial = nil
             if event.respond_to?(:scenario) && event.scenario
               scenario_data = ScenarioData.from_scenario(event.scenario)
               scenario_id = @run_data.register_scenario(scenario_data)
+              trial = ScenarioData.trial_of(event.scenario)
             end
 
             example_data = ExampleData.new(
@@ -55,6 +57,7 @@ module RSpec
               stable_id:      event.stable_id,
               canonical_path: event.canonical_path,
               scenario_id:    scenario_id,
+              trial:          trial,
               file:           file,
               description:    event.description,
               location:       event.location,

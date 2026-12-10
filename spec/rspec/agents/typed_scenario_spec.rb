@@ -68,11 +68,24 @@ RSpec.describe "Typed scenarios" do
       expect(case_class.build(relabelled).identifier).to eq(case_class.build(rows.first).identifier)
     end
 
+    describe "#with_trial" do
+      it "returns a copy carrying the trial, leaving the original without one" do
+        scenario = case_class.build(rows.first)
+        trial = scenario.with_trial(2, of: 3)
+
+        expect(trial.trial).to eq(2)
+        expect(trial.trial_count).to eq(3)
+        expect(trial.identifier).to eq("a1")
+        expect(trial).to be_a(case_class)
+        expect(scenario.trial).to be_nil
+      end
+    end
+
     describe "#serialize" do
       it "carries what the class computed alongside the row" do
-        serialized = case_class.build(rows.first).serialize
+        serialized = case_class.build(rows.first).with_trial(2, of: 3).serialize
 
-        expect(serialized).to include(identifier: "a1", name: "case a1", tags: [:gold])
+        expect(serialized).to include(identifier: "a1", name: "case a1", tags: [:gold], trial: 2, trial_count: 3)
         expect(serialized[:data]).to include(case_id: "a1")
       end
     end
@@ -139,6 +152,17 @@ RSpec.describe "Typed scenarios" do
       id = described_class.generate(example, scenario: case_class.build(rows.first))
 
       expect(id.canonical_path).to eq("Agent::reconciles@a1")
+    end
+
+    it "gives trial 1 the id of a run without trials, and later trials their own" do
+      scenario = case_class.build(rows.first)
+      plain = described_class.generate(example, scenario: scenario)
+      first = described_class.generate(example, scenario: scenario.with_trial(1, of: 3))
+      second = described_class.generate(example, scenario: scenario.with_trial(2, of: 3))
+
+      expect(first.to_s).to eq(plain.to_s)
+      expect(second.canonical_path).to eq("Agent::reconciles@a1#trial2")
+      expect(second.to_s).not_to eq(plain.to_s)
     end
   end
 end

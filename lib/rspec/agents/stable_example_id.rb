@@ -112,7 +112,10 @@ module RSpec
 
         case @scenario
         when Scenario
-          @scenario.identifier
+          # Trial 1 keeps the id the example has without trials, so a run
+          # with trials stays comparable to one without.
+          trial = @scenario.trial
+          trial && trial > 1 ? "#{@scenario.identifier}#trial#{trial}" : @scenario.identifier
         when Hash
           # Fallback for raw hash scenarios
           normalized = normalize_hash_for_id(@scenario)
