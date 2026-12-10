@@ -102,10 +102,10 @@ RSpec::Matchers.define :match_money do |expected|
 end
 
 evaluate(result.document_class).to eq(:quote)                                  # 1 or 0
-evaluate(result.total, as: "lodging.room", weight: 12_000).to match_money(12_000)
+evaluate(result.total, criterion: "lodging.room", weight: 12_000).to match_money(12_000)
 ```
 
-`as:` names the criterion the result counts towards (default: the matcher's description) and
+`criterion:` names the criterion the result counts towards (default: the matcher's description) and
 `weight:` its weight in weighted means. Scores are recorded for `expect` as well.
 
 The HTML report and the `aggregates` section of the run JSON give, per criterion, the pass rate, the

@@ -79,7 +79,7 @@ RSpec.describe "Graded evaluations" do
     end
   end
 
-  describe "`as:` and `weight:`" do
+  describe "`criterion:` and `weight:`" do
     it "names the criterion and carries the weight" do
       soft(90, name: "lodging.room", weight: 12_000).to CloseToMatcher.new(100, tolerance: 5)
 
@@ -96,7 +96,7 @@ RSpec.describe "Graded evaluations" do
     end
 
     it "is what `evaluate` passes through", type: :agent do
-      wrapper = evaluate(90, as: :grand_total, weight: 2)
+      wrapper = evaluate(90, criterion: :grand_total, weight: 2)
 
       expect(wrapper).to be_a(RSpec::Agents::DSL::SoftExpectationWrapper)
       wrapper.to CloseToMatcher.new(100, tolerance: 5)

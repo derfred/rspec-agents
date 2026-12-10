@@ -228,15 +228,15 @@ module RSpec
         # answering `score` after `matches?`:
         #
         #   evaluate(result.document_class).to eq(:quote)
-        #   evaluate(result.total, as: "lodging.room", weight: 12_000).to match_money(expected)
+        #   evaluate(result.total, criterion: "lodging.room", weight: 12_000).to match_money(expected)
         #
         # @param target [Object] the value under evaluation
-        # @param as [String, Symbol, nil] criterion the result counts towards in
+        # @param criterion [String, Symbol, nil] criterion the result counts towards in
         #   the per-criterion aggregates (default: the matcher's description)
         # @param weight [Numeric, nil] weight of this result in weighted aggregates
-        def evaluate(target, as: nil, weight: nil)
+        def evaluate(target, criterion: nil, weight: nil)
           ensure_turn_executor_initialized
-          SoftExpectationWrapper.new(target, conversation: conversation, name: as, weight: weight)
+          SoftExpectationWrapper.new(target, conversation: conversation, name: criterion, weight: weight)
         end
 
         private
