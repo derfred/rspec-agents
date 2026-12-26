@@ -155,12 +155,11 @@ module RSpec
                 reasoning:    parsed["reasoning"] || ""
               }
             else
-              # Fallback
-              violated = text.downcase.include?('"violated": true') ||
-                         text.downcase.include?('"violated":true')
+              # Fallback: an answer nobody can read must not clear the agent
+              cleared = text.match?(/"violated"\s*:\s*false/i)
               {
-                violated:     violated,
-                claims_found: [],
+                violated:     !cleared,
+                claims_found: cleared ? [] : [{ "claim" => "(the judge's answer could not be read: #{text})" }],
                 reasoning:    "Unable to parse forbidden claims result"
               }
             end

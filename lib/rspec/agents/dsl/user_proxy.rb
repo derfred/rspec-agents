@@ -27,6 +27,7 @@ module RSpec
         def simulate(&block)
           config = prepare_simulator_config(&block)
           validate_simulation_prerequisites!(config)
+          @turn_executor.simulator_config = config
 
           simulator = @runner_factory.build_user_simulator(config)
           simulator.run

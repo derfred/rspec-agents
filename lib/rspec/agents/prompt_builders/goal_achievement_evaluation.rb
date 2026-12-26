@@ -67,12 +67,8 @@ module RSpec
                 reasoning: parsed["reasoning"] || "No reasoning provided"
               }
             else
-              # Fallback: analyze text for yes/no patterns
-              achieved = text.downcase.include?("achieved") ||
-                         text.downcase.include?('"achieved": true') ||
-                         text.downcase.include?('"achieved":true')
               {
-                achieved:  achieved,
+                achieved:  affirmed?(text, "achieved"),
                 reasoning: text
               }
             end
