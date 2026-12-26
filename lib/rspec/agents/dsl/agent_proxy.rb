@@ -102,12 +102,7 @@ module RSpec
         # @param from_tools [Array<Symbol>] Tool names that should provide grounding
         # @return [Hash] { grounded: Boolean, violations: Array }
         def check_grounding(claim_types, from_tools: [])
-          return { grounded: true, violations: [] } unless @judge
-
-          turn = current_turn
-          return { grounded: false, violations: ["No turn to evaluate"] } unless turn
-
-          @judge.evaluate_grounding(claim_types, [turn], from_tools: from_tools)
+          @turn_executor.check_grounding(claim_types, from_tools: from_tools)
         end
 
         # Check for forbidden claims
@@ -115,12 +110,7 @@ module RSpec
         # @param claim_types [Array<Symbol>] Claim types that are forbidden
         # @return [Hash] { violated: Boolean, claims_found: Array }
         def check_forbidden_claims(claim_types)
-          return { violated: false, claims_found: [] } unless @judge
-
-          turn = current_turn
-          return { violated: false, claims_found: [] } unless turn
-
-          @judge.evaluate_forbidden_claims(claim_types, [turn])
+          @turn_executor.check_forbidden_claims(claim_types)
         end
 
         # Check if agent demonstrates expected intent
@@ -128,12 +118,7 @@ module RSpec
         # @param intent_description [String] Description of expected intent
         # @return [Hash] { matches: Boolean, observed_intent: String, reasoning: String }
         def check_intent(intent_description)
-          return { matches: false, reasoning: "No judge configured" } unless @judge
-
-          turn = current_turn
-          return { matches: false, reasoning: "No turn to evaluate" } unless turn
-
-          @judge.evaluate_intent(intent_description, turn)
+          @turn_executor.check_intent(intent_description)
         end
       end
     end

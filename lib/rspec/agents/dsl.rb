@@ -347,11 +347,21 @@ module RSpec
         # A graded matcher answers `score` (0..1) once it has matched; any
         # other matcher scores 1 when the evaluation passed and 0 when not.
         def extract_score(matcher, passed, negated)
-          raw = matcher.score if matcher.respond_to?(:score)
+          raw = matcher.score if graded?(matcher)
           return passed ? 1.0 : 0.0 unless raw.is_a?(Numeric)
 
           score = raw.to_f.clamp(0.0, 1.0)
           negated ? 1.0 - score : score
+        end
+
+        # A matcher made with `RSpec::Matchers.define` passes unknown methods on to
+        # the example, so it also responds to a `score` that belongs to the test.
+        # For those, only a `score` of their own counts.
+        def graded?(matcher)
+          matcher = matcher.base_matcher while matcher.is_a?(::RSpec::Matchers::MatcherDelegator)
+          return matcher.respond_to?(:score) unless matcher.is_a?(::RSpec::Matchers::DSL::Matcher)
+
+          matcher.singleton_class.public_method_defined?(:score)
         end
 
         def extract_matcher_type(matcher)

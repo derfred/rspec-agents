@@ -3,6 +3,10 @@ module RSpec
     module PromptBuilders
       # Base class with shared utilities for prompt builders
       class Base
+        # Words that turn a verdict around, or leave it open
+        NEGATION = /\b(?:not|no|never|neither|nor|none|cannot|without|false|fail(?:s|ed|ing)?|hardly|barely|
+                       partly|partially|unclear|whether)\b|n['’]t\b/ix
+
         class << self
           # Extract JSON from LLM response text
           # Handles markdown code blocks and raw JSON
@@ -37,6 +41,23 @@ module RSpec
             JSON.parse(fixed_json)
           rescue JSON::ParserError
             nil
+          end
+
+          # Read a yes/no verdict from an answer that is not JSON
+          #
+          # An explicit `"word": true` or `"word": false` decides. In prose, every
+          # sentence that uses the word must affirm it: "not satisfied", "fails to
+          # be satisfied" and "satisfied: no" all mean no, and so does silence.
+          #
+          # @param text [String] The answer
+          # @param word [String] The verdict's name, e.g. "satisfied"
+          # @return [Boolean]
+          def affirmed?(text, word)
+            explicit = text[/"#{word}"\s*:\s*(true|false)/i, 1]
+            return explicit.casecmp?("true") if explicit
+
+            mentions = text.split(/(?<=[.!?;])\s+|\n+/).grep(/\b#{word}\b/i)
+            mentions.any? && mentions.none?(NEGATION)
           end
 
           # Fix JSON strings that contain literal newlines

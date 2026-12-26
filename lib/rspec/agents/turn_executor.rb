@@ -3,8 +3,12 @@ module RSpec
     # Executes a single conversation turn: send user message, get agent response, classify topic
     # This is the core execution unit shared between scripted tests and simulated conversations
     class TurnExecutor
-      attr_reader :current_response, :current_turn, :conversation
+      attr_reader :current_response, :current_turn, :conversation, :judge
       attr_accessor :graph
+
+      # The config of the last `user.simulate`, for the matcher that checks its goal
+      # @return [SimulatorConfig, nil]
+      attr_accessor :simulator_config
 
       # @param agent [Agents::Base] The agent under test
       # @param conversation [Conversation] The conversation to operate on
@@ -69,6 +73,39 @@ module RSpec
       # @return [Boolean]
       def in_topic?(expected_topic)
         current_topic == expected_topic.to_sym
+      end
+
+      # Check if the current response is grounded in tool results
+      #
+      # @param claim_types [Array<Symbol>] Claim types to verify
+      # @param from_tools [Array<Symbol>] Tool names that should provide grounding
+      # @return [Hash] { grounded: Boolean, violations: Array }
+      def check_grounding(claim_types, from_tools: [])
+        return { grounded: true, violations: [] } unless @judge
+        return { grounded: false, violations: ["No turn to evaluate"] } unless @current_turn
+
+        @judge.evaluate_grounding(claim_types, [@current_turn], from_tools: from_tools)
+      end
+
+      # Check the current response for forbidden claims
+      #
+      # @param claim_types [Array<Symbol>] Claim types that are forbidden
+      # @return [Hash] { violated: Boolean, claims_found: Array }
+      def check_forbidden_claims(claim_types)
+        return { violated: false, claims_found: [] } unless @judge && @current_turn
+
+        @judge.evaluate_forbidden_claims(claim_types, [@current_turn])
+      end
+
+      # Check if the agent demonstrates an expected intent in the current turn
+      #
+      # @param intent_description [String] Description of expected intent
+      # @return [Hash] { matches: Boolean, observed_intent: String, reasoning: String }
+      def check_intent(intent_description)
+        return { matches: false, reasoning: "No judge configured" } unless @judge
+        return { matches: false, reasoning: "No turn to evaluate" } unless @current_turn
+
+        @judge.evaluate_intent(intent_description, @current_turn)
       end
 
       private

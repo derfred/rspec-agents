@@ -9,7 +9,12 @@ module RSpec
       #   expect(agent).to satisfy(:friendly, :helpful)
       #   expect(agent).to satisfy(->(turn) { turn.agent_response.text.length < 500 })
       #   expect(agent).to satisfy(:concise, ->(turn) { turn.agent_response.text.length <= 300 })
-      def satisfy(*criteria)
+      #
+      # With a block it is RSpec's own `satisfy`, on whatever value is expected:
+      #   expect(total).to satisfy("be even") { |n| n.even? }
+      def satisfy(*criteria, &block)
+        return ::RSpec::Matchers::BuiltIn::Satisfy.new(*criteria, &block) if block
+
         SatisfyMatcher.new(criteria)
       end
 
